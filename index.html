@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#667eea">
+    <meta name="description" content="Professional scoring app for competitive events - Races, Beach Flags, Brackets, and Multi-Events with Google Sheets integration">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Dursty LiveResults">
+    <title>Dursty LiveResults - Competitive Scoring</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- App Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏆 Dursty LiveResults</h1>
+            <div class="header-controls">
+                <button id="toggleGSheetsBtn" class="btn btn-warning">⚙️ Google Sheets</button>
+                <button id="publishToSheetsBtn" class="btn btn-success">📤 Publish to Sheets</button>
+                <button id="clearAllBtn" class="btn btn-danger">🗑️ New Event</button>
+                <div class="dropdown-wrapper">
+                    <button id="saveBtn" class="btn btn-primary">💾 Save</button>
+                    <div id="saveMenu" class="dropdown-menu">
+                        <button id="saveEventBtn" class="dropdown-item">Save Full Event</button>
+                        <button id="saveTemplateBtn" class="dropdown-item">Save Template (Competitors Only)</button>
+                        <button id="saveResultsBtn" class="dropdown-item">Save Results Only</button>
+                        <button id="exportPDFBtn" class="dropdown-item">Export Results as PDF</button>
+                        <button id="exportExcelBtn" class="dropdown-item">Export Results as Excel</button>
+                    </div>
+                </div>
+                <div class="dropdown-wrapper">
+                    <button id="loadBtn" class="btn btn-primary">📂 Load</button>
+                    <div id="loadMenu" class="dropdown-menu">
+                        <button id="loadEventBtn" class="dropdown-item">Load Full Event</button>
+                        <button id="loadTemplateBtn" class="dropdown-item">Load Template</button>
+                        <button id="loadResultsBtn" class="dropdown-item">Load Results</button>
+                    </div>
+                </div>
+                <button id="exportBtn" class="btn btn-secondary">📥 Export JSON</button>
+            </div>
+        </header>
+
+        <!-- Tab Navigation -->
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="setup">Setup Event</button>
+            <button class="tab-btn" data-tab="brackets">Brackets</button>
+            <button class="tab-btn" data-tab="beachflags">Beach Flags</button>
+            <button class="tab-btn" data-tab="races">Race Results</button>
+            <button class="tab-btn" data-tab="multievents">Multi-Events</button>
+            <button class="tab-btn" data-tab="results">Results</button>
+        </div>
+
+        <!-- Setup Tab -->
+        <div id="setup" class="tab-content active">
+            <!-- Google Sheets Config -->
+            <div class="card" id="gsheetsConfig" style="display: none; background: #fff3cd; border-color: #ffc107;">
+                <h2>⚙️ Google Sheets Configuration</h2>
+                
+                <div style="margin-bottom: 20px; padding: 15px; background: #d1ecf1; border-left: 4px solid #0c5460; border-radius: 4px;">
+                    <strong style="color: #0c5460;">💡 Recommended: Use Google Apps Script Web App</strong>
+                    <p style="margin: 8px 0 0 0; color: #0c5460;">For real-time broadcasting, use the Web App URL method below - it's more reliable than API Keys for local files.</p>
+                </div>
+                
+                <div class="form-group">
+                    <label>Method</label>
+                    <select id="gsheetsMethod" class="input">
+                        <option value="webapp">Google Apps Script Web App (Recommended)</option>
+                        <option value="oauth">OAuth 2.0 (Direct API Access)</option>
+                    </select>
+                </div>
+                
+                <div id="webappConfig">
+                    <div class="form-group">
+                        <label>Web App URL</label>
+                        <input type="text" id="gsheetsWebAppUrl" placeholder="https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec" class="input">
+                        <small style="color: #6c757d; display: block; margin-top: 5px;">Paste the Web App URL from your Google Apps Script deployment</small>
+                    </div>
+                </div>
+                
+                <div id="oauthConfig" style="display: none;">
+                    <div style="margin-bottom: 15px; padding: 12px; background: #e7f3ff; border-left: 4px solid #2196F3; border-radius: 4px;">
+                        <strong style="color: #1976D2;">🔐 OAuth 2.0 Setup</strong>
+                        <p style="margin: 8px 0; font-size: 0.9rem; color: #555;">OAuth provides secure authentication without exposing API keys.</p>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>OAuth 2.0 Client ID</label>
+                        <input type="text" id="gsheetsClientId" placeholder="YOUR_CLIENT_ID.apps.googleusercontent.com" class="input">
+                        <small style="color: #6c757d; display: block; margin-top: 5px;">Create OAuth Client ID in Google Cloud Console</small>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Spreadsheet ID</label>
+                        <input type="text" id="gsheetsSpreadsheetId" placeholder="e.g., 1NeNOMB7qRj69chloOydmPe1yAxOOqpuo3o35_A047fM" class="input">
+                        <small style="color: #6c757d; display: block; margin-top: 5px;">Found in the URL: docs.google.com/spreadsheets/d/<strong>SPREADSHEET_ID</strong>/edit</small>
+                    </div>
+                    
+                    <div style="margin: 15px 0; padding: 12px; background: #f8f9fa; border-radius: 4px; border: 1px solid #dee2e6;">
+                        <label style="display: block; margin-bottom: 8px; font-weight: 600;">Authentication Status:</label>
+                        <span id="oauthStatus" style="font-weight: bold;">❌ Not signed in</span>
+                        <div style="margin-top: 10px;">
+                            <button id="signInGoogleBtn" class="btn btn-success" style="margin-right: 10px;">🔐 Sign in with Google</button>
+                            <button id="signOutGoogleBtn" class="btn btn-secondary" style="display: none;">🚪 Sign Out</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-row">
+                    <button id="saveGSheetsConfigBtn" class="btn btn-primary">💾 Save Configuration</button>
+                    <button id="testGSheetsBtn" class="btn btn-secondary">🔗 Test Connection</button>
+                </div>
+                
+                <div style="margin-top: 20px; padding: 15px; background: white; border-radius: 8px;">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 10px;">📝 Setup Instructions:</h3>
+                    
+                    <div style="margin-bottom: 20px; padding: 12px; background: #d1ecf1; border-left: 4px solid #0c5460; border-radius: 4px;">
+                        <strong style="color: #0c5460;">💡 For Real-Time Broadcasting: Use Web App Method</strong>
+                    </div>
+                    
+                    <h4 style="margin: 15px 0 10px 0; color: #0c5460;">Option 1: Web App (Works with Local Files)</h4>
+                    <ol style="padding-left: 20px; line-height: 1.8;">
+                        <li>Create a Google Sheets spreadsheet at <a href="https://sheets.google.com" target="_blank" style="color: #667eea;">sheets.google.com</a></li>
+                        <li>Click <strong>Extensions</strong> → <strong>Apps Script</strong></li>
+                        <li>Delete any default code and paste this:
+<pre style="background: #2d2d2d; color: #f8f8f2; padding: 12px; border-radius: 4px; overflow-x: auto; margin: 8px 0; font-size: 0.85rem;">
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(data.sheetName);
+    if (sheet) { sheet.clear(); } else { sheet = ss.insertSheet(data.sheetName); }
+    if (data.values && data.values.length > 0) {
+      sheet.getRange(1, 1, data.values.length, data.values[0].length).setValues(data.values);
+      sheet.getRange(1, 1, 1, data.values[0].length).setFontWeight('bold').setBackground('#4285f4').setFontColor('#ffffff');
+    }
+    return ContentService.createTextOutput(JSON.stringify({success: true})).setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({success: false, error: error.toString()})).setMimeType(ContentService.MimeType.JSON);
+  }
+}</pre>
+                        </li>
+                        <li>Click <strong>Deploy</strong> → <strong>New deployment</strong></li>
+                        <li>Click gear icon ⚙️ → Select <strong>Web app</strong></li>
+                        <li>Set "Execute as": <strong>Me</strong> | "Who has access": <strong>Anyone</strong></li>
+                        <li>Click <strong>Deploy</strong> and authorize when prompted</li>
+                        <li>Copy the <strong>Web App URL</strong> and paste it above</li>
+                    </ol>
+                    
+                    <h4 style="margin: 20px 0 10px 0; color: #6c757d;">Option 2: OAuth 2.0 (Secure Authentication)</h4>
+                    <ol style="padding-left: 20px; line-height: 1.8; color: #555;">
+                        <li>Go to <a href="https://console.cloud.google.com/" target="_blank" style="color: #667eea;">Google Cloud Console</a></li>
+                        <li>Create a new project or select existing one</li>
+                        <li>Enable <strong>Google Sheets API</strong>:
+                            <ul style="margin: 5px 0; padding-left: 20px;">
+                                <li>APIs & Services → Library</li>
+                                <li>Search for "Google Sheets API" and enable it</li>
+                            </ul>
+                        </li>
+                        <li>Create OAuth 2.0 credentials:
+                            <ul style="margin: 5px 0; padding-left: 20px;">
+                                <li>APIs & Services → Credentials</li>
+                                <li>Create Credentials → OAuth client ID</li>
+                                <li>⚠️ <strong>For local HTML files</strong>: Choose <strong>Desktop app</strong></li>
+                                <li>⚠️ <strong>For hosted websites</strong>: Choose <strong>Web application</strong> and add your domain</li>
+                                <li>Copy the <strong>Client ID</strong></li>
+                            </ul>
+                        </li>
+                        <li>Paste Client ID above and save configuration</li>
+                        <li>Click <strong>"Sign in with Google"</strong> to authenticate</li>
+                        <li>Grant permission to access Google Sheets</li>
+                        <li><strong>Share your spreadsheet</strong> with your Google account (or set to "Anyone with link can edit")</li>
+                    </ol>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2>Event Information</h2>
+                <div class="form-group">
+                    <label>Event Name</label>
+                    <input type="text" id="eventName" placeholder="e.g., Summer Surf Championship 2025" class="input">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Location</label>
+                        <input type="text" id="eventLocation" placeholder="e.g., Huntington Beach" class="input">
+                    </div>
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="eventDate" class="input">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Event Divisions</h2>
+                <p style="color: #6c757d; margin-bottom: 15px;">Create custom divisions to organize competitors (e.g., Open, Junior, Masters, etc.)</p>
+                <div class="form-row">
+                    <input type="text" id="newDivisionInput" placeholder="Division name (e.g., Open, Junior, Masters)" class="input" style="flex: 1;">
+                    <button id="addDivisionBtn" class="btn btn-primary">Add Division</button>
+                    <button id="removeDuplicateDivisionsBtn" class="btn btn-secondary" style="background: #dc3545;">🧹 Remove Duplicates</button>
+                    <button id="clearDivisionsBtn" class="btn btn-secondary" style="background: #6c757d;">🗑️ Clear All Divisions</button>
+                </div>
+                <div id="divisionsList" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px;"></div>
+            </div>
+
+            <div class="card">
+                <h2>Competitors</h2>
+                <div class="form-row">
+                    <input type="text" id="competitorFirstName" placeholder="First Name" class="input">
+                    <input type="text" id="competitorLastName" placeholder="Last Name" class="input">
+                </div>
+                <div class="form-row">
+                    <input type="text" id="competitorLocation" placeholder="Location" class="input">
+                    <input type="text" id="competitorBib" placeholder="Bib #" class="input" style="max-width: 120px;">
+                    <input type="number" id="competitorAge" placeholder="Age" class="input" style="max-width: 100px;" min="1" max="99">
+                </div>
+                <div class="form-row">
+                    <select id="competitorDivision" class="input" style="flex: 1;">
+                        <option value="">Select Division</option>
+                    </select>
+                    <button id="addCompetitorBtn" class="btn btn-primary">Add Competitor</button>
+                    <button id="importCompetitorsBtn" class="btn btn-secondary">📥 Import from Google Sheets</button>
+                    <button id="removeDuplicatesBtn" class="btn btn-secondary" style="background: #dc3545;">🧹 Remove Duplicates</button>
+                    <button id="clearCompetitorsBtn" class="btn btn-secondary" style="background: #6c757d;">🗑️ Clear All</button>
+                </div>
+                
+                <!-- Import Competitors Modal -->
+                <div id="importCompetitorsModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; overflow: auto;">
+                    <div style="background: white; margin: 50px auto; padding: 30px; max-width: 600px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);">
+                        <h2 style="margin-top: 0;">Import Competitors from CSV</h2>
+                        
+                        <div class="form-group">
+                            <label>Paste CSV Data</label>
+                            <textarea id="importCsvData" placeholder="FirstName,LastName,Location,Bib,Age,Division&#10;John,Smith,Santa Monica,101,25,Open&#10;Jane,Doe,Venice,102,22,Junior" class="input" rows="10" style="font-family: monospace; font-size: 0.9rem;"></textarea>
+                            <small style="color: #6c757d; display: block; margin-top: 5px;">Copy data from your Google Sheet and paste here</small>
+                        </div>
+                        
+                        <div style="margin: 20px 0; padding: 15px; background: #e7f3ff; border-left: 4px solid #2196F3; border-radius: 4px;">
+                            <strong style="color: #1976D2;">📋 How to Copy from Google Sheets:</strong>
+                            <ol style="margin: 8px 0; padding-left: 20px; font-size: 0.9rem; color: #555;">
+                                <li>Select all data in your Google Sheet (including headers)</li>
+                                <li>Press <strong>Ctrl+C</strong> (or Cmd+C on Mac)</li>
+                                <li>Paste into the box above</li>
+                            </ol>
+                            <p style="margin: 8px 0; font-size: 0.9rem; color: #555;"><strong>Required columns:</strong> FirstName, LastName, Location, Bib, Age, Division</p>
+                        </div>
+                        
+                        <div class="form-row">
+                            <button id="startImportBtn" class="btn btn-primary">📥 Import Competitors</button>
+                            <button id="cancelImportBtn" class="btn btn-secondary">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="competitorsList" class="competitors-list"></div>
+            </div>
+        </div>
+
+
+        <!-- Brackets Tab -->
+        <div id="brackets" class="tab-content">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2>Tournament Brackets</h2>
+                    <button id="createBracketBtn" class="btn btn-primary">+ Create New Bracket</button>
+                </div>
+
+                <div id="createBracketForm" class="heat-form" style="display: none;">
+                    <h3>Create Tournament Bracket</h3>
+                    <div class="form-group">
+                        <label>Bracket Name</label>
+                        <input type="text" id="bracketName" placeholder="e.g., Singles Elimination, Doubles Championship" class="input">
+                    </div>
+                    <div class="form-group">
+                        <label>Bracket Type</label>
+                        <select id="bracketType" class="input">
+                            <option value="single-elimination">Single Elimination</option>
+                            <option value="double-elimination">Double Elimination</option>
+                            <option value="round-robin">Round Robin</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Number of Competitors/Teams</label>
+                        <select id="bracketSize" class="input">
+                            <option value="4">4</option>
+                            <option value="8">8</option>
+                            <option value="16">16</option>
+                            <option value="32">32</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="bracketDivisionFilters">
+                        <!-- Division checkboxes will be rendered here -->
+                    </div>
+                    <div class="form-group">
+                        <label>Select Competitors</label>
+                        <div style="margin-bottom: 10px;">
+                            <button type="button" id="selectAllBracketCompetitors" class="btn btn-secondary btn-sm">Select All</button>
+                            <button type="button" id="deselectAllBracketCompetitors" class="btn btn-secondary btn-sm">Deselect All</button>
+                        </div>
+                        <div id="bracketCompetitorsList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; padding: 10px; border: 1px solid #ddd; border-radius: 4px;">
+                            <!-- Competitor buttons will be rendered here -->
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <button id="saveBracketBtn" class="btn btn-primary">Create Bracket</button>
+                        <button id="cancelBracketBtn" class="btn btn-secondary">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="bracketsList" class="brackets-list"></div>
+            </div>
+        </div>
+
+        <!-- Beach Flags Tab -->
+        <div id="beachflags" class="tab-content">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2>Beach Flags</h2>
+                    <button id="createBeachFlagsBtn" class="btn btn-primary">+ Create New Beach Flags</button>
+                </div>
+
+                <div id="createBeachFlagsForm" class="heat-form" style="display: none;">
+                    <h3>Create Beach Flags Event</h3>
+                    <div class="form-group">
+                        <label>Event Name</label>
+                        <input type="text" id="beachFlagsName" placeholder="e.g., Beach Flags Championship" class="input">
+                    </div>
+                    <div class="form-group" id="beachFlagsDivisionFilters">
+                        <!-- Division checkboxes will be rendered here -->
+                    </div>
+                    <div class="form-group">
+                        <label>Select Competitors</label>
+                        <div style="margin-bottom: 10px;">
+                            <button type="button" id="selectAllBeachFlagsCompetitors" class="btn btn-secondary btn-sm">Select All</button>
+                            <button type="button" id="deselectAllBeachFlagsCompetitors" class="btn btn-secondary btn-sm">Deselect All</button>
+                        </div>
+                        <div id="beachFlagsCompetitorsList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; padding: 10px; border: 1px solid #ddd; border-radius: 4px;">
+                            <!-- Competitor buttons will be rendered here -->
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <button id="saveBeachFlagsBtn" class="btn btn-primary">Create Event</button>
+                        <button id="cancelBeachFlagsBtn" class="btn btn-secondary">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="beachFlagsList" class="beach-flags-list"></div>
+            </div>
+        </div>
+
+        <!-- Race Results Tab -->
+        <div id="races" class="tab-content">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2>Race Events</h2>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-secondary btn-sm" onclick="expandAllRaces()">▼ Expand All</button>
+                        <button class="btn btn-secondary btn-sm" onclick="collapseAllRaces()">▶ Collapse All</button>
+                        <button id="createRaceBtn" class="btn btn-primary">+ Create New Race</button>
+                    </div>
+                </div>
+
+                <div id="createRaceForm" class="heat-form" style="display: none;">
+                    <h3 id="raceFormTitle">Create Race Event</h3>
+                    <input type="hidden" id="raceIdEdit" value="">
+                    <div class="form-group">
+                        <label>Race Name</label>
+                        <input type="text" id="raceName" placeholder="e.g., Distance Paddle, Beach Flags" class="input">
+                    </div>
+                    <div class="form-group" id="raceDivisionFilters">
+                        <!-- Division checkboxes will be rendered here -->
+                    </div>
+                    <div class="form-row">
+                        <button onclick="saveRace()" class="btn btn-primary">Create Race</button>
+                        <button onclick="hideCreateRaceForm()" class="btn btn-secondary">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="racesList" class="races-list"></div>
+            </div>
+        </div>
+
+        <!-- Multi-Events Tab -->
+        <div id="multievents" class="tab-content">
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2>Multi-Event Competitions</h2>
+                    <button id="createMultiEventBtn" class="btn btn-primary">+ Create Multi-Event</button>
+                </div>
+
+                <div id="createMultiEventForm" class="heat-form" style="display: none;">
+                    <h3>Create Multi-Event (Pentathlon/Triathlon/etc)</h3>
+                    <input type="hidden" id="multiEventIdEdit" value="">
+                    <div class="form-group">
+                        <label>Multi-Event Name</label>
+                        <input type="text" id="multiEventName" placeholder="e.g., Lifeguard Pentathlon, Junior Triathlon" class="input">
+                    </div>
+                    <div class="form-group">
+                        <label>Select Races to Include</label>
+                        <div id="multiEventRacesList" class="checkbox-list"></div>
+                    </div>
+                    <div class="form-group" id="multiEventDivisionFilters">
+                        <!-- Division checkboxes will be rendered here -->
+                    </div>
+                    <div class="form-group">
+                        <label>Point System</label>
+                        <select id="pointSystem" class="input">
+                            <option value="10-1">Standard (1st=10pts, 2nd=9pts ... 10th=1pt)</option>
+                            <option value="15-1">Extended (1st=15pts, 2nd=14pts ... 15th=1pt)</option>
+                            <option value="20-1">Long (1st=20pts, 2nd=19pts ... 20th=1pt)</option>
+                            <option value="custom">Custom Points</option>
+                        </select>
+                    </div>
+                    <div id="customPointsContainer" style="display: none;">
+                        <div class="form-group">
+                            <label>Custom Points (comma-separated, e.g., 25,20,16,13,11,10,8,7,5,4,3,2,1)</label>
+                            <input type="text" id="customPoints" placeholder="25,20,16,13,11,10,8,7,5,4,3,2,1" class="input">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <button id="saveMultiEventBtn" class="btn btn-primary">Save Multi-Event</button>
+                        <button id="cancelMultiEventBtn" class="btn btn-secondary">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="multiEventsList" class="multi-events-list"></div>
+            </div>
+        </div>
+
+
+        <!-- Results Tab -->
+        <div id="results" class="tab-content">
+            <div class="card">
+                <h2>Event Results</h2>
+                <div class="form-group">
+                    <label>Filter by Heat</label>
+                    <select id="resultsHeatFilter" class="input">
+                        <option value="all">All Heats</option>
+                    </select>
+                </div>
+                <div style="margin-bottom: 15px; display: flex; gap: 10px;">
+                    <button class="btn btn-secondary btn-sm" onclick="expandAllResults()">▼ Expand All</button>
+                    <button class="btn btn-secondary btn-sm" onclick="collapseAllResults()">▶ Collapse All</button>
+                </div>
+                <div id="resultsList" class="results-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="importFile" accept=".json" style="display: none;">
+    <input type="file" id="loadEventFile" accept=".json" style="display: none;">
+    <input type="file" id="loadTemplateFile" accept=".json" style="display: none;">
+    <input type="file" id="loadResultsFile" accept=".json" style="display: none;">
+
+    <script src="app.js"></script>
+    
+    <!-- PWA Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/service-worker.js')
+                    .then(registration => {
+                        console.log('✅ PWA Service Worker registered:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.log('❌ Service Worker registration failed:', error);
+                    });
+            });
+        }
+
+        // Install prompt for PWA
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            
+            // Show install button/banner (optional - can be added later)
+            console.log('💾 App can be installed!');
+        });
+    </script>
+</body>
+</html>
